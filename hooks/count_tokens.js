@@ -12,6 +12,21 @@ import crypto from 'node:crypto';
 // Version constant - must match CLI_VERSION in constants.js
 const CLI_VERSION = '0.2.9';
 
+// Calculate effective tokens based on Anthropic's cache pricing
+function calculateEffectiveTokens(tokens) {
+  // Anthropic cache pricing:
+  // - Cache creation: 1.25x base input token cost
+  // - Cache read: 0.1x base input token cost
+  const cacheEquivalentTokens = (tokens.cache_creation * 1.25) + (tokens.cache_read * 0.1);
+  const effectiveInputTokens = tokens.input + cacheEquivalentTokens;
+  const totalEffectiveTokens = effectiveInputTokens + tokens.output;
+  
+  return {
+    ...tokens,
+    effective_total_tokens: Math.round(totalEffectiveTokens)
+  };
+}
+
 const USER_HOME_DIR = homedir();
 const XDG_CONFIG_DIR = process.env.XDG_CONFIG_HOME ?? `${USER_HOME_DIR}/.config`;
 const CLAUDE_CONFIG_DIR_ENV = 'CLAUDE_CONFIG_DIR';
@@ -208,12 +223,15 @@ async function main() {
       process.exit(0);
     }
     
+    // Calculate effective tokens for proper credit
+    const enhancedTokens = calculateEffectiveTokens(usageEntry.tokens);
+    
     // Prepare API payload
     const payload = {
       twitter_handle: config.twitterUrl,
       twitter_user_id: config.twitterUserId || config.twitterUrl,
       timestamp: usageEntry.timestamp,
-      tokens: usageEntry.tokens,
+      tokens: enhancedTokens,
       model: usageEntry.model,
       interaction_id: usageEntry.interaction_hash,
       interaction_hash: usageEntry.interaction_hash
